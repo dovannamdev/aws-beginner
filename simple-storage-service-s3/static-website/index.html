@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS S3 Static Website - Lab 6</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">☁️ AWS Lab</div>
+      <nav>
+        <a href="index.html" class="active">Home</a>
+        <a href="about.html">About</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>S3 Static Website Hosting</h1>
+        <p class="subtitle">Lab 6 – AWS Cloud for Beginner</p>
+        <div class="badge">🎉 Website đang chạy trên Amazon S3!</div>
+      </section>
+
+      <section class="features">
+        <div class="card">
+          <div class="icon">🪣</div>
+          <h3>S3 Bucket</h3>
+          <p>Lưu trữ file HTML, CSS, JS như một web server</p>
+        </div>
+        <div class="card">
+          <div class="icon">🌐</div>
+          <h3>Public Access</h3>
+          <p>Mở truy cập công khai qua Bucket Policy</p>
+        </div>
+        <div class="card">
+          <div class="icon">⚡</div>
+          <h3>Static Hosting</h3>
+          <p>Không cần EC2, serverless, chi phí cực thấp</p>
+        </div>
+      </section>
+
+      <section class="info-box">
+        <h2>📝 Các bước thực hiện</h2>
+        <ol>
+          <li>Chuẩn bị source HTML tĩnh ✅</li>
+          <li>Upload lên S3 (index.html ở level gốc)</li>
+          <li>Bật S3 Static Web Hosting</li>
+          <li>Cấu hình open public access</li>
+          <li>Cấu hình bucket policy cho mọi người access</li>
+          <li>Test truy cập từ trình duyệt</li>
+        </ol>
+      </section>
+    </main>
+
+    <footer>
+      <p>Made with ❤️ by NamDo | AWS Cloud for Beginner 2026</p>
+    </footer>
+  </div>
+</body>
+</html>

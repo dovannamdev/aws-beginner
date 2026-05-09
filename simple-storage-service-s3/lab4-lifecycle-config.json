@@ -1,0 +1,27 @@
+{
+  "Rules": [
+    {
+      "ID": "MoveLogsToGlacier",
+      "Filter": {
+        "Prefix": "log/"
+      },
+      "Status": "Enabled",
+      "Transitions": [
+        {
+          "Days": 90,
+          "StorageClass": "GLACIER"
+        }
+      ]
+    },
+    {
+      "ID": "DeleteLogsAfter270Days",
+      "Filter": {
+        "Prefix": "log/"
+      },
+      "Status": "Enabled",
+      "Expiration": {
+        "Days": 270
+      }
+    }
+  ]
+}
