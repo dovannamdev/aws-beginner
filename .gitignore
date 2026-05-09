@@ -1,1 +1,3 @@
 key-pair-for-home.pem
+assume_output.json
+*.pem
