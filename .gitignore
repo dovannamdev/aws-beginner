@@ -1,3 +1,5 @@
 key-pair-for-home.pem
 assume_output.json
 *.pem
+__pycache__/
+*.pyc

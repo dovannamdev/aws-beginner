@@ -1,80 +1,110 @@
-import boto3
-import os
-from PIL import Image
-from io import BytesIO
 import json
-client = boto3.client('s3')
+import os
+from io import BytesIO
+from urllib.parse import unquote_plus
 
-def resize_image(src_bucket, src_key, des_bucket, des_key, max_size):
-    """
-    Resize image while maintaining aspect ratio.
-    The longest edge will be resized to max_size, and the other edge will be scaled proportionally.
-    
-    Args:
-        src_bucket: Source S3 bucket name
-        src_key: Source object key
-        des_bucket: Destination S3 bucket name
-        des_key: Destination object key
-        max_size: Maximum size for the longest edge (int)
-    """
-    in_mem_file = BytesIO()
-    
-    # Get the image from S3
-    file_byte_string = client.get_object(Bucket=src_bucket, Key=src_key)['Body'].read()
-    im = Image.open(BytesIO(file_byte_string))
-    
-    # Get original dimensions
-    original_width, original_height = im.size
-    print(f'Original size: {original_width}x{original_height}')
-    
-    # Calculate new dimensions maintaining aspect ratio
-    # thumbnail() resizes based on the longest edge while maintaining aspect ratio
-    im.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-    
-    # Get new dimensions after resize
-    new_width, new_height = im.size
-    print(f'Resized to: {new_width}x{new_height} (max edge: {max_size})')
-    
-    # Save the resized image
-    im.save(in_mem_file, format=im.format)
-    in_mem_file.seek(0)
-        
-    # save to new folder in S3.
-    response = client.put_object(
-    Body=in_mem_file,
-    Bucket=des_bucket,
-    Key=des_key
-    )
-        
+import boto3
+from PIL import Image
+
+
+s3_client = boto3.client("s3")
+
+INPUT_PREFIX = os.environ.get("INPUT_PREFIX", "images/")
+def parse_image_sizes(value):
+    return [int(size.strip()) for size in value.split(",") if size.strip()]
+
+
+SIZES = parse_image_sizes(os.environ.get("IMAGE_SIZES", "1000,500,200,100"))
+SUPPORTED_EXTENSIONS = {
+    ".jpg": ("JPEG", "image/jpeg"),
+    ".jpeg": ("JPEG", "image/jpeg"),
+    ".png": ("PNG", "image/png"),
+}
+
+
+def get_image_settings(object_key):
+    _, extension = os.path.splitext(object_key.lower())
+    return SUPPORTED_EXTENSIONS.get(extension)
+
+
+def build_destination_key(original_key, max_size):
+    relative_key = original_key[len(INPUT_PREFIX) :]
+    return f"resized_{max_size}/{relative_key}"
+
+
+def resize_and_upload(source_bucket, source_key, image_bytes, max_size, output_format, content_type):
+    with Image.open(BytesIO(image_bytes)) as original_image:
+        resized_image = original_image.copy()
+        resized_image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+
+        if output_format == "JPEG" and resized_image.mode != "RGB":
+            resized_image = resized_image.convert("RGB")
+
+        output_file = BytesIO()
+        save_options = {"format": output_format}
+        if output_format == "JPEG":
+            save_options.update({"quality": 90, "optimize": True})
+        elif output_format == "PNG":
+            save_options.update({"optimize": True})
+
+        resized_image.save(output_file, **save_options)
+        output_file.seek(0)
+
+        destination_key = build_destination_key(source_key, max_size)
+        s3_client.put_object(
+            Bucket=source_bucket,
+            Key=destination_key,
+            Body=output_file,
+            ContentType=content_type,
+        )
+
+        print(
+            f"Created s3://{source_bucket}/{destination_key} "
+            f"with size {resized_image.size[0]}x{resized_image.size[1]}"
+        )
+
+
+def process_record(record):
+    bucket_name = record["s3"]["bucket"]["name"]
+    object_key = unquote_plus(record["s3"]["object"]["key"])
+
+    print(f"Processing s3://{bucket_name}/{object_key}")
+
+    if not object_key.startswith(INPUT_PREFIX):
+        print(f"Skip object outside '{INPUT_PREFIX}' prefix: {object_key}")
+        return
+
+    if object_key == INPUT_PREFIX:
+        print("Skip folder placeholder object")
+        return
+
+    image_settings = get_image_settings(object_key)
+    if image_settings is None:
+        print(f"Skip unsupported file type: {object_key}")
+        return
+
+    output_format, content_type = image_settings
+    response = s3_client.get_object(Bucket=bucket_name, Key=object_key)
+    image_bytes = response["Body"].read()
+
+    for max_size in SIZES:
+        resize_and_upload(
+            bucket_name,
+            object_key,
+            image_bytes,
+            max_size,
+            output_format,
+            content_type,
+        )
+
+
 def lambda_handler(event, context):
-    #For debug only
-    print('bucket name is:\n')
-    print(event['Records'][0]['s3']['bucket']['name'])
-    print('object key is:\n')
-    print(event['Records'][0]['s3']['object']['key'])
+    print(f"Event received: {json.dumps(event)}")
 
-    # Define maximum sizes for the longest edge
-    max_size_1000 = 1000
-    max_size_500 = 500
-    max_size_200 = 200
-    max_size_100 = 100
-    
-    client = boto3.client('s3')
-    for obj in event['Records']:
-        bucket_name = obj['s3']['bucket']['name']
-        object_key = obj['s3']['object']['key']
-        
-        print(f'Resizing file: {bucket_name}/{object_key}')
-        
-        # Resize to different sizes while maintaining aspect ratio
-        resize_image(bucket_name, object_key, bucket_name, 'resized_1000/' + object_key, max_size_1000)
-        resize_image(bucket_name, object_key, bucket_name, 'resized_500/' + object_key, max_size_500)
-        resize_image(bucket_name, object_key, bucket_name, 'resized_200/' + object_key, max_size_200)
-        resize_image(bucket_name, object_key, bucket_name, 'resized_100/' + object_key, max_size_100)
-    
-        print('Resize completed!')
+    for record in event.get("Records", []):
+        process_record(record)
 
     return {
-        'statusCode': 200,
-        'body': json.dumps('Process completed!')
+        "statusCode": 200,
+        "body": json.dumps({"message": "Resize completed"}),
     }
